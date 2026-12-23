@@ -46,6 +46,20 @@ if ! ls /wheels/mitmproxy_rs-*.whl >/dev/null 2>&1; then
         cd mitmproxy_rs-*/
         export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
         export RUSTFLAGS="-C target-feature=-crt-static"
+        # The published sdist omits three Linux workspace members that
+        # remain in its lockfile. Allow Cargo to prune them, but never add
+        # a new dependency version or change a registry checksum.
+        cp Cargo.lock original.lock
+        cargo tree --depth 0
+        python - <<'PYLOCK'
+import tomllib
+def packages(path):
+    with open(path, "rb") as f:
+        return {(p["name"], p["version"], p.get("source"), p.get("checksum"))
+                for p in tomllib.load(f)["package"]}
+if added := packages("Cargo.lock") - packages("original.lock"):
+    raise SystemExit(f"Unexpected Rust dependency changes: {added}")
+PYLOCK
         maturin build --locked --release --strip --compatibility linux \
             --interpreter /usr/local/bin/python3 --out /wheels
     )
