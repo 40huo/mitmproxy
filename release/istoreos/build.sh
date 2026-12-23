@@ -65,7 +65,7 @@ PYLOCK
     )
 fi
 uv pip install --no-deps --target "$site" /wheels/mitmproxy_rs-*.whl ./source
-rm -rf "$site/bin"
+rm -rf "${site:?}/bin"
 cp source/LICENSE "$prefix/"
 printf '%s\n' "$GITHUB_SHA" > "$prefix/REVISION"
 
@@ -73,7 +73,7 @@ printf '%s\n' "$GITHUB_SHA" > "$prefix/REVISION"
 cp /usr/local/bin/python3.14 "$prefix/"
 cp -L /lib/ld-musl-aarch64.so.1 "$prefix/lib/"
 tar -C /usr/local/lib/python3.14 --exclude=site-packages --exclude=__pycache__ \
-    --exclude=ensurepip --exclude=idlelib --exclude=tkinter --exclude='config-*' \
+    --exclude=ensurepip --exclude=idlelib --exclude=tkinter --exclude='_tkinter.*' --exclude='config-*' \
     -cf stdlib.tar .
 tar -C "$stdlib" -xf stdlib.tar
 find "$prefix" -name __pycache__ -type d -prune -exec rm -rf {} +
@@ -85,8 +85,11 @@ pending = [prefix / "python3.14", *prefix.rglob("*.so*")]
 included = {p.name for p in pending} | {"libc.musl-aarch64.so.1"}
 while pending:
     path = pending.pop()
-    if not path.is_file() or path.open("rb").read(4) != b"\x7fELF":
+    if not path.is_file():
         continue
+    with path.open("rb") as f:
+        if f.read(4) != b"\x7fELF":
+            continue
     info = subprocess.check_output(["readelf", "-d", path], text=True)
     for name in re.findall(r"\(NEEDED\).*?\[(.*?)\]", info):
         if name in included:
@@ -142,6 +145,9 @@ tar -xzf "/out/$package" -C verify
 mkdir -p verify/fs/bin verify/fs/tmp
 tar -xzf verify/data.tar.gz -C verify/fs
 cp /bin/busybox.static verify/fs/bin/sh
+mkdir -p verify/fs/dev verify/fs/etc
+touch verify/fs/dev/null
+echo '127.0.0.1 localhost' > verify/fs/etc/hosts
 for tool in mitmproxy mitmdump mitmweb; do
     chroot verify/fs "/usr/bin/$tool" --version
 done

@@ -35,10 +35,11 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run ci-build-release
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: rust-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/istoreos-wheels
-          key: arm64-musl-${{ hashFiles('uv.lock', 'release/istoreos/build.sh', '.github/workflows/istoreos.yml') }}
+          path: ~/.cache/istoreos-wheels/*.whl
+          key: arm64-musl-alpine324-py314-v1-${{ hashFiles('uv.lock') }}
       - name: Compile native extensions, package and smoke-test the IPK
         run: |
           mkdir -p "$HOME/.cache/istoreos-wheels" release/dist
@@ -50,6 +51,12 @@ jobs:
             sh release/istoreos/build.sh
           cd release/dist
           sha256sum --check SHA256SUMS
+      - name: Cache the compiled Rust wheel independently of IPK packaging
+        if: ${{ !cancelled() && steps.rust-cache.outputs.cache-hit != 'true' && steps.rust-cache.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/istoreos-wheels/*.whl
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mitmproxy-istoreos-aarch64_generic-${{ github.sha }}
